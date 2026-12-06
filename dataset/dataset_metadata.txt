@@ -1,0 +1,300 @@
+==============================================================================
+ DATASET METADATA
+ File : inr_usd_daily_lean_1990_2026Jun_daily parameters.csv
+==============================================================================
+
+1. OVERVIEW
+------------------------------------------------------------------------------
+Description   : Daily INR/USD exchange rate with Indian, US and global
+                macro-financial drivers, technical indicators of the exchange
+                rate, and calendar/event flags.
+Period        : 1990-01-01 to 2026-06-30
+Frequency     : Daily, every calendar day (no gaps, weekends included)
+Rows          : 13,330 (one row per calendar day)
+Columns       : 50
+Format        : CSV, comma-separated, header in the first row, UTF-8
+Date format   : YYYY-MM-DD
+Forecast target used in the notebooks : inr_per_usd
+  (the models predict the next-day return, inr_usd_daily_return_pct shifted
+   by -1 day, and convert it back to a next-day inr_per_usd forecast)
+
+Sources (as described in the thesis report, Chapter 3 "Data"):
+  - Reserve Bank of India, Database on Indian Economy (DBIE): INR/USD rate,
+    repo rate, foreign exchange reserves, Indian macro series
+  - Federal Reserve Economic Data (FRED): Fed funds rate, US CPI,
+    US Treasury yields, US Dollar Index, VIX
+  - World Bank Open Data (commodity prices): crude oil, gold
+  - IMF databases: international macroeconomic indicators
+  - Geopolitical Risk (GPR) index: Caldara & Iacoviello GPR index
+Lower-frequency series (monthly, quarterly, policy-meeting) have been brought
+to daily frequency, so they hold a value on every calendar day.
+
+Missing values: only in the lag / rolling-window columns, at the start of the
+series where the look-back window is not yet full (see "Nulls" per column).
+All other columns are complete.
+
+Weekends: rows for Saturday and Sunday are present and flagged with
+is_weekend = True and is_market_closed = 1 (3,808 rows). The FX market does
+not trade on these days, so their values are NOT observed market quotes.
+They are interpolated values with random variation added, created to fill
+the non-trading days of the calendar-daily series. A check on the data
+supports this:
+  - The weekend values follow the Friday-to-Monday path but are not a
+    plain straight-line interpolation: the gap to a straight line between
+    Friday and Monday has a standard deviation of about 0.13 INR and a
+    mean close to 0, and only about half of the weekend values lie between
+    the Friday and the Monday rate.
+  - The random part is smaller than a real trading-day move: the standard
+    deviation of the daily return is 0.23% on weekend rows against 0.42% on
+    weekdays.
+  - Saturday and Sunday of the same weekend are close to each other
+    (correlation of their deviations about 0.80).
+  - The macro columns (DXY, crude oil, gold, VIX, CPI, bond yields, forex
+    reserves) also change on almost every weekend row, by about the same
+    amount as on weekdays. Only the step series (policy rates) stay
+    unchanged on weekends.
+Users who need trading-day data only can drop the rows where
+is_market_closed = 1.
+
+
+2. COLUMN DEFINITIONS
+------------------------------------------------------------------------------
+Format of each entry:
+  <column name>  [data type | unit | observed range | nulls]
+      Definition
+
+------------------------------------------------------------------------------
+A. DATE AND CALENDAR FIELDS
+------------------------------------------------------------------------------
+1.  date  [string (date) | YYYY-MM-DD | 1990-01-01 to 2026-06-30 | 0]
+      Calendar date of the observation. Unique key of the dataset; the
+      notebooks parse it as a datetime.
+
+2.  period_str  [string | YYYY-MM-DD | same as date | 0]
+      Text copy of the date (identical to date). Kept for joins/labels.
+
+3.  year  [integer | year | 1990 to 2026 | 0]
+      Calendar year of the date.
+
+4.  month  [integer | month number | 1 to 12 | 0]
+      Calendar month of the date (1 = January).
+
+5.  day  [integer | day of month | 1 to 31 | 0]
+      Day of the month.
+
+6.  quarter  [integer | quarter | 1 to 4 | 0]
+      Calendar quarter (1 = Jan-Mar, 2 = Apr-Jun, 3 = Jul-Sep, 4 = Oct-Dec).
+
+7.  weekday  [string | day name | Monday ... Sunday | 0]
+      Name of the day of the week.
+
+8.  is_weekend  [boolean | True/False | - | 0]
+      True if the date is a Saturday or Sunday.
+
+9.  is_market_closed  [integer flag | 0/1 | - | 0]
+      1 if the FX market is closed on this date, else 0. In this dataset it
+      equals 1 exactly on weekend days (3,808 rows) and 0 on weekdays
+      (9,522 rows).
+
+------------------------------------------------------------------------------
+B. INR/USD EXCHANGE RATE (TARGET AND DAILY PRICE FIELDS)
+------------------------------------------------------------------------------
+10. inr_per_usd  [float | INR per 1 USD | 17.06 to 95.82 | 0]
+      INR/USD exchange rate: number of Indian rupees needed to buy one US
+      dollar. Higher value = weaker rupee. FORECAST TARGET in all notebooks.
+
+11. inr_open  [float | INR per USD | 17.06 to 95.87 | 0]
+      Opening INR/USD rate of the day.
+
+12. inr_high  [float | INR per USD | 17.06 to 95.90 | 0]
+      Highest INR/USD rate of the day.
+
+13. inr_low  [float | INR per USD | 17.05 to 95.81 | 0]
+      Lowest INR/USD rate of the day.
+
+14. inr_close  [float | INR per USD | 17.06 to 95.82 | 0]
+      Closing INR/USD rate of the day. Identical to inr_per_usd.
+
+------------------------------------------------------------------------------
+C. INTEREST RATES
+------------------------------------------------------------------------------
+15. india_repo_rate_pct  [float | percent per annum | 4.00 to 12.00 | 0]
+      Reserve Bank of India policy repo rate in force on that date
+      (step series; changes on RBI policy decisions).
+
+16. us_fed_funds_rate_pct  [float | percent per annum | 0.25 to 8.25 | 0]
+      US Federal Reserve federal funds policy rate in force on that date
+      (step series; changes on FOMC decisions).
+
+17. interest_rate_differential  [float | percentage points | 0.50 to 9.00 | 0]
+      india_repo_rate_pct - us_fed_funds_rate_pct.
+      Positive = Indian policy rate above the US rate.
+
+------------------------------------------------------------------------------
+D. INFLATION
+------------------------------------------------------------------------------
+18. india_cpi_yoy_pct  [float | percent, year-on-year | 1.96 to 15.69 | 0]
+      India consumer price inflation: % change of the CPI versus the same
+      period one year earlier.
+
+19. us_cpi_yoy_pct  [float | percent, year-on-year | -1.67 to 8.67 | 0]
+      US consumer price inflation (CPI, year-on-year % change).
+
+20. inflation_differential  [float | percentage points | -1.89 to 14.10 | 0]
+      india_cpi_yoy_pct - us_cpi_yoy_pct.
+
+------------------------------------------------------------------------------
+E. BOND YIELDS AND REAL RATES
+------------------------------------------------------------------------------
+21. india_10y_bond_yield_pct  [float | percent per annum | 5.94 to 13.63 | 0]
+      Yield on the Indian 10-year government bond.
+
+22. us_10y_treasury_yield_pct  [float | percent per annum | 0.83 to 8.61 | 0]
+      Yield on the US 10-year Treasury note.
+
+23. bond_yield_differential  [float | percentage points | 2.01 to 7.33 | 0]
+      india_10y_bond_yield_pct - us_10y_treasury_yield_pct.
+
+24. real_interest_diff  [float | percentage points | -9.59 to 5.82 | 0]
+      Real (inflation-adjusted) policy-rate differential:
+      (india_repo_rate_pct - india_cpi_yoy_pct)
+        - (us_fed_funds_rate_pct - us_cpi_yoy_pct)
+      = interest_rate_differential - inflation_differential.
+
+------------------------------------------------------------------------------
+F. COMMODITIES, DOLLAR STRENGTH, RISK AND RESERVES
+------------------------------------------------------------------------------
+25. crude_oil_price_usd_bbl  [float | USD per barrel | 8.05 to 136.36 | 0]
+      Crude oil price. India is a large oil importer, so higher oil prices
+      raise demand for USD.
+
+26. gold_price_usd_oz  [float | USD per troy ounce | 242.49 to 3325.14 | 0]
+      Gold price.
+
+27. usd_index_dxy  [float | index points | 70.61 to 117.78 | 0]
+      US Dollar Index (DXY): value of the USD against a basket of six major
+      currencies (EUR, JPY, GBP, CAD, SEK, CHF). Higher = stronger dollar.
+
+28. vix_index  [float | index points | 8.00 to 65.04 | 0]
+      CBOE Volatility Index (VIX): implied volatility of S&P 500 options;
+      a measure of global market risk aversion ("fear gauge").
+
+29. gpr_index  [float | index points | 44.41 to 311.01 | 0]
+      Geopolitical Risk (GPR) index (Caldara & Iacoviello): frequency of
+      newspaper articles on geopolitical tensions. Higher = more risk.
+
+30. india_forex_reserves_usd_bn  [float | billion USD | 0.50 to 700.60 | 0]
+      India's total foreign exchange reserves held by the RBI.
+
+------------------------------------------------------------------------------
+G. RETURN AND LOG-TRANSFORMED SERIES
+------------------------------------------------------------------------------
+31. inr_usd_daily_return_pct  [float | percent | -1.52 to 1.70 | 1]
+      Day-on-day % change of the exchange rate:
+      100 * (inr_per_usd[t] / inr_per_usd[t-1] - 1).
+      The first row is null. Shifted by -1 day it is the modelling target
+      (target_return_next) in the notebooks.
+
+32. log_inr_usd  [float | natural log | 2.84 to 4.56 | 0]
+      ln(inr_per_usd).
+
+33. log_oil  [float | natural log | 2.09 to 4.92 | 0]
+      ln(crude_oil_price_usd_bbl).
+
+34. log_gold  [float | natural log | 5.49 to 8.11 | 0]
+      ln(gold_price_usd_oz).
+
+------------------------------------------------------------------------------
+H. LAGGED EXCHANGE-RATE VALUES
+------------------------------------------------------------------------------
+(Lags are counted in rows, i.e. calendar days.)
+
+35. inr_usd_lag1  [float | INR per USD | 17.06 to 95.82 | 1]
+      inr_per_usd one day earlier (t-1).
+
+36. inr_usd_lag5  [float | INR per USD | 17.06 to 95.82 | 5]
+      inr_per_usd five days earlier (t-5).
+
+37. inr_usd_lag21  [float | INR per USD | 17.06 to 95.82 | 21]
+      inr_per_usd 21 days earlier (t-21).
+
+38. inr_usd_lag63  [float | INR per USD | 17.06 to 90.95 | 63]
+      inr_per_usd 63 days earlier (t-63).
+
+------------------------------------------------------------------------------
+I. ROLLING STATISTICS AND TECHNICAL INDICATORS
+------------------------------------------------------------------------------
+(All windows are trailing and include the current row.)
+
+39. inr_ma_5d  [float | INR per USD | 17.12 to 95.53 | 4]
+      5-day simple moving average of inr_per_usd.
+
+40. inr_ma_21d  [float | INR per USD | 17.14 to 95.36 | 20]
+      21-day simple moving average of inr_per_usd.
+
+41. inr_ma_63d  [float | INR per USD | 17.22 to 94.48 | 62]
+      63-day simple moving average of inr_per_usd.
+
+42. inr_volatility_21d  [float | percent (daily, not annualised) | 0.11 to 0.62 | 21]
+      21-day rolling standard deviation of inr_usd_daily_return_pct.
+
+43. inr_volatility_63d  [float | percent (daily, not annualised) | 0.24 to 0.51 | 63]
+      63-day rolling standard deviation of inr_usd_daily_return_pct.
+
+44. inr_rsi_14d  [float | index, 0 to 100 | 7.93 to 100.00 | 14]
+      14-day Relative Strength Index of inr_per_usd:
+      RSI = 100 - 100 / (1 + RS), RS = mean daily gain / mean daily loss
+      over the last 14 days (simple averages). Above 70 = overbought,
+      below 30 = oversold.
+
+45. inr_bb_upper  [float | INR per USD | 17.21 to 97.03 | 19]
+      Upper Bollinger band: 20-day moving average + 2 x 20-day standard
+      deviation of inr_per_usd.
+
+46. inr_bb_lower  [float | INR per USD | 17.06 to 94.95 | 19]
+      Lower Bollinger band: 20-day moving average - 2 x 20-day standard
+      deviation of inr_per_usd.
+
+47. inr_bb_pct  [float | ratio | -0.42 to 1.38 | 19]
+      Bollinger %B: (inr_per_usd - inr_bb_lower) / (inr_bb_upper -
+      inr_bb_lower). 0 = at lower band, 1 = at upper band; values outside
+      0-1 mean the price is outside the bands.
+
+------------------------------------------------------------------------------
+J. EVENT FLAGS
+------------------------------------------------------------------------------
+48. rbi_policy_day  [integer flag | 0/1 | - | 0]
+      1 on dates of a Reserve Bank of India monetary-policy decision,
+      else 0 (25 flagged days).
+
+49. fed_policy_day  [integer flag | 0/1 | - | 0]
+      1 on dates of a US Federal Reserve (FOMC) policy decision, else 0
+      (25 flagged days).
+
+50. global_crisis_day  [integer flag | 0/1 | - | 0]
+      1 on days inside a major crisis or stress episode, else 0 (430 flagged
+      days). Flagged days fall in 1991 (Indian balance-of-payments crisis),
+      1998 (Asian financial crisis), 2001, 2008 (global financial crisis),
+      2013 (taper tantrum), 2020 (COVID-19), 2022 and 2025.
+
+
+3. DERIVED COLUMNS CREATED INSIDE THE NOTEBOOKS (NOT IN THE CSV)
+------------------------------------------------------------------------------
+The notebooks build further, stationary features from the columns above
+before feature selection. They are not stored in the file:
+  target_return_next         inr_usd_daily_return_pct shifted by -1 day
+                             (next-day return; the modelling target)
+  oil_return, gold_return,   daily % change of crude oil, gold and DXY
+  dxy_return
+  vix_change                 daily change of vix_index
+  forex_reserves_change_pct  daily % change of india_forex_reserves_usd_bn
+  inr_return_5d,             5-day and 21-day % change of inr_per_usd
+  inr_return_21d
+  price_to_ma21, price_to_ma63  inr_per_usd relative to its 21/63-day MA
+  hl_range_pct               (inr_high - inr_low) relative to the price
+  us10y_change, india10y_change, bond_diff_change
+                             daily changes of the 10-year yields and
+                             their differential
+The exact formulas are in Section 3 of each notebook. The return and
+change features above are used because the price levels are
+non-stationary (ADF/KPSS tests in Section 3).
